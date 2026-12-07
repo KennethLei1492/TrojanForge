@@ -327,6 +327,11 @@ def run_sync(cfg=None, run_dir=None, max_steps=2000, max_seconds=None,
                         constraints=constraints, focus=focus)
     if load_dir and orch.load(load_dir):
         print(f"resumed from checkpoint: {load_dir} (step {orch.steps})")
+        # --steps is treated as ADDITIONAL steps when resuming, so a step budget
+        # below the loaded count does not stop the run immediately.
+        if max_steps is not None:
+            max_steps += orch.steps
+            print(f"training until step {max_steps} ({max_steps - orch.steps} more)")
     final = asyncio.run(orch.run(max_steps=max_steps, max_seconds=max_seconds,
                                  quiet=quiet))
     return orch, final
