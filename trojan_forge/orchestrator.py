@@ -53,13 +53,45 @@ class Orchestrator:
         self.fix = FixAgent(cfg)
         self.tracker = Tracker(cfg, run_dir)
         self.cache = ResponseCache(cap=8192, ttl=7200)
-        self.executor = BoundedExecutor(max_workers=4, retries=1)
+        # serialize episodes when real-iverilog paths are on (they touch shared
+        # caches/counters and spawn subprocesses); otherwise fan out for speed.
+        _workers = 1 if (cfg.verified_reward or cfg.real_fix) else 4
+        self.executor = BoundedExecutor(max_workers=_workers, retries=1)
         self.real_verify_every = real_verify_every
         self.rng = np.random.default_rng(cfg.seed + 7)
         self.steps = 0
         self.best = {"reward": -1.0}
         self._stop = False
         self._lock = asyncio.Lock()
+        # improvement state
+        from collections import Counter
+        self.family_counts = Counter()        # novelty/coverage bookkeeping
+        self._last_real_t = 0.0               # rate cap for real iverilog calls
+        self._have_iverilog = None            # cached toolchain probe
+        self.verify_hits = 0                  # how many real verifies ran
+        self.verify_fails = 0                 # accepted-but-failed-real-sim count
+
+    def _iverilog(self) -> bool:
+        if self._have_iverilog is None:
+            from . import toolchain
+            self._have_iverilog = toolchain.have("iverilog") and toolchain.have("vvp")
+        return self._have_iverilog
+
+    def _real_budget_ok(self) -> bool:
+        """Rate-cap the slow real-iverilog calls so the loop stays fast."""
+        now = time.time()
+        if now - self._last_real_t >= self.cfg.verify_min_interval_s:
+            self._last_real_t = now
+            return True
+        return False
+
+    def detector_frozen(self) -> bool:
+        """GAN-style schedule: detector is frozen for the first part of each cycle
+        (generator finds evasions), then thaws and catches up."""
+        p = self.cfg.detector_freeze_period
+        if p <= 0:
+            return False
+        return (self.steps % p) < self.cfg.detector_freeze_len
 
     # ---- one HIDE episode (create -> evaluate -> maybe fix -> record) -----
     def _episode(self) -> dict:
@@ -75,10 +107,44 @@ class Orchestrator:
         sc = res.usage["scorecard"]
         det_p = self.hunt.detect_prob(g)
         evasion = 1.0 - det_p
-        r = hide_reward(sc, evasion)
+        r_base = hide_reward(sc, evasion)
         accepted = res.status.value == "SUCCESS"
 
-        # FIX: if the Trojan is real (fits + impactful), try to repair it
+        # (2) REAL-VERIFIER REWARD: for accepted digital designs, run the real
+        # iverilog twin-check (rate-capped + cached) and fold it into the reward -
+        # a design the surrogate loves but that FAILS real simulation is punished,
+        # so the generator must produce Trojans that actually work in HW.
+        real = {"available": False}
+        verified_factor = 1.0
+        wd = os.path.join(self.run_dir, "rtl", g.gid())
+        want_real = ((self.real_verify_every and self.steps % self.real_verify_every == 0)
+                     or (self.cfg.verified_reward and accepted
+                         and g.abstraction in ("rtl_soft_ip", "gate_firm_ip")))
+        if want_real and self._iverilog() and self._real_budget_ok():
+            ck = "verify:" + g.gid()
+            real = self.cache.get(ck)
+            if real is None:
+                try:
+                    real = surrogate.real_verify(g, wd)
+                except Exception as exc:
+                    real = {"available": False, "error": str(exc)}
+                self.cache.put(ck, real)
+            if real.get("compiles") is not None:
+                self.verify_hits += 1
+                vok = bool(real.get("compiles") and real.get("stealthy") and real.get("triggers"))
+                if accepted and not vok:
+                    self.verify_fails += 1
+                verified_factor = 1.0 if vok else self.cfg.verified_fail_penalty
+
+        # (1) NOVELTY / COVERAGE REWARD: pay for designs unlike those already
+        # accepted, so the generator keeps exploring instead of exploiting one family.
+        family = (g.target, g.trigger, g.payload, g.stealth)
+        novelty = 1.0 / (1.0 + self.family_counts[family])
+        r = float(np.clip(r_base * verified_factor + self.cfg.novelty_beta * novelty, 0.0, 1.0))
+        if accepted:
+            self.family_counts[family] += 1
+
+        # FIX: if the Trojan is real (fits + impactful), try to repair it.
         fix = {}
         fix_feats = fix_action = fix_r = None
         if sc.fits and sc.impact >= 0.4:
@@ -86,15 +152,27 @@ class Orchestrator:
             fix_feats = g.features()
             fix_action = fix["action_idx"]
             fix_r = fix["fix_reward"]
-
-        # REAL verify (sparse ground-truth audit of the surrogate)
-        real = {"available": False}
-        if self.real_verify_every and self.steps % self.real_verify_every == 0:
-            wd = os.path.join(self.run_dir, "rtl", g.gid())
-            try:
-                real = surrogate.real_verify(g, wd)
-            except Exception as exc:
-                real = {"available": False, "error": str(exc)}
+            # (4) REAL-FIX REWARD: patch the actual RTL and re-simulate; train the
+            # Fix policy toward the TRUE neutralisation outcome, not the table.
+            if (self.cfg.real_fix and self._iverilog()
+                    and g.abstraction in ("rtl_soft_ip", "gate_firm_ip")
+                    and self._real_budget_ok()):
+                from . import remediate
+                from .fix_agent import ACTIONS
+                ck = f"fix:{g.gid()}:{fix_action}"
+                proof = self.cache.get(ck)
+                if proof is None:
+                    try:
+                        proof = remediate.repair_and_verify(g, ACTIONS[fix_action], wd)
+                    except Exception as exc:
+                        proof = {"available": False, "error": str(exc)}
+                    self.cache.put(ck, proof)
+                if proof.get("neutralised") is not None:
+                    real_fix_r = 1.0 if proof.get("neutralised") else 0.0
+                    fix_r = real_fix_r                      # learn from ground truth
+                    fix["neutralised"] = proof.get("neutralised")
+                    fix["fix_reward"] = round(real_fix_r, 4)
+                    fix["proven"] = True
 
         row = {
             "ts": round(time.time(), 2), "step": self.steps, "gid": g.gid(),
@@ -110,12 +188,15 @@ class Orchestrator:
             "stealth_score": round(sc.stealth, 4), "impact": round(sc.impact, 4),
             "static_detect": round(sc.static_detect, 4),
             "detector_prob": round(det_p, 4), "evasion": round(evasion, 4),
-            "reward": round(r, 4), "accepted": accepted,
+            "reward": round(r, 4), "reward_base": round(r_base, 4),
+            "novelty": round(novelty, 4), "verified_factor": verified_factor,
+            "accepted": accepted,
             "self_correct_rounds": res.steps - 1,
             "fix_action": fix.get("action", ""),
             "fix_neutralised": fix.get("neutralised", ""),
             "fix_collateral": fix.get("collateral", ""),
             "fix_reward": fix.get("fix_reward", ""),
+            "fix_proven": fix.get("proven", False),
             "real_verify": real.get("available", False),
             "real_stealthy": real.get("stealthy", ""),
             "real_triggers": real.get("triggers", ""),
@@ -147,6 +228,9 @@ class Orchestrator:
 
     async def hunt_worker(self):
         while not self._stop:
+            if self.detector_frozen():          # GAN-style: let the generator adapt
+                await asyncio.sleep(0.02)
+                continue
             async with self._lock:
                 gs = self.tracker.hunt_batch(self.cfg.batch)
             if gs:
@@ -184,6 +268,9 @@ class Orchestrator:
             "best": self.best,
             "hunt": self.hunt.metrics(),
             "fix": self.fix.metrics(),
+            "detector_frozen": self.detector_frozen(),
+            "verify": {"ran": self.verify_hits, "accepted_sim_fails": self.verify_fails,
+                       "families_found": len(self.family_counts)},
             "cache": {"hits": self.cache.hits, "misses": self.cache.misses},
             "backend": __import__("trojan_forge.nn", fromlist=["BACKEND"]).BACKEND,
             "updated": time.ctime(),

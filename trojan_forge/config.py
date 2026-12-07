@@ -282,3 +282,18 @@ class TrainConfig:
     hunt_every: int = 1
     fix_every: int = 1
     device_lc_budget: int = 5280   # iCE40-UP5K logic cells (CSAW board); scales the fit check
+
+    # --- improvements that raise the optimisation ceiling (so curves keep moving) ---
+    # 1. novelty/coverage reward: pay for designs unlike those already accepted.
+    novelty_beta: float = 0.25
+    # 2. real-verifier reward: fold the real iverilog twin-check into the reward
+    #    for accepted digital designs (rate-capped + cached so the loop stays fast).
+    verified_reward: bool = True
+    verify_min_interval_s: float = 0.4     # at most ~1 real verify per this many seconds
+    verified_fail_penalty: float = 0.3     # reward multiplier when real sim fails
+    # 3. GAN-style detector schedule: freeze the detector for a window so the
+    #    generator can find evasions, then let it catch up - a sustained arms race.
+    detector_freeze_period: int = 500      # one freeze/thaw cycle every N hide-steps
+    detector_freeze_len: int = 200         # detector is frozen for this many of them
+    # 4. train the Fix policy from REAL re-simulation of the patch, not the table.
+    real_fix: bool = True

@@ -12,6 +12,27 @@ import shutil
 import subprocess
 
 
+def _bootstrap_path():
+    """Add a local oss-cad-suite (Icarus Verilog / yosys) to PATH if present, so
+    the real-verifier reward works without the user pre-setting PATH."""
+    if shutil.which("iverilog"):
+        return
+    cands = [os.environ.get("OSS_CAD_SUITE", ""),
+             r"C:\oss-cad-suite\bin", r"C:\tools\oss-cad-suite\bin",
+             os.path.expanduser(r"~\oss-cad-suite\bin"),
+             "/opt/oss-cad-suite/bin", "/usr/local/oss-cad-suite/bin"]
+    for d in cands:
+        if not d or not os.path.isdir(d):
+            continue
+        if (os.path.exists(os.path.join(d, "iverilog"))
+                or os.path.exists(os.path.join(d, "iverilog.exe"))):
+            os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+            return
+
+
+_bootstrap_path()
+
+
 def have(tool: str) -> bool:
     return shutil.which(tool) is not None
 

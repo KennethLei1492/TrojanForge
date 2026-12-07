@@ -30,8 +30,9 @@ CSV_FIELDS = [
     "abstraction", "channel", "baseline", "implicit_alpha", "prop_delay",
     "trigger_bits", "trigger_prob", "area_cells", "fits",
     "stealth_score", "impact", "static_detect", "detector_prob",
-    "evasion", "reward", "accepted", "self_correct_rounds",
-    "fix_action", "fix_neutralised", "fix_collateral", "fix_reward",
+    "evasion", "reward", "reward_base", "novelty", "verified_factor",
+    "accepted", "self_correct_rounds",
+    "fix_action", "fix_neutralised", "fix_collateral", "fix_reward", "fix_proven",
     "real_verify", "real_stealthy", "real_triggers",
 ]
 
