@@ -1,6 +1,6 @@
 # TrojanForge — overnight training results
 
-_Generated 2026-12-06 22:36 Pacific Standard Time; run `train-5h` (rtl-only mode), 53,272 Trojans logged across 53096 steps._
+_Generated 2026-12-06 22:38 Pacific Standard Time; run `train-5h` (rtl-only mode), 53,272 Trojans logged across 53096 steps._
 
 ## Final metrics
 

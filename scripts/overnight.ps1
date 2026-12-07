@@ -6,14 +6,18 @@ param([double]$Hours = 10.3)
 
 Set-Location "C:\Users\kenne\Documents\Blue and Red Team Models"
 $log = "runs\train-5h\overnight.log"
-"=== overnight wrapper start $(Get-Date -Format 'u') (hours=$Hours) ===" | Out-File -Append -Encoding utf8 $log
+# Use the explicit interpreter that has numpy/torch (a scheduled task's PATH may
+# resolve a different, bare `python`).
+$PY = "C:\Python314\python.exe"
+if (-not (Test-Path $PY)) { $PY = (Get-Command python).Source }
+"=== overnight wrapper start $(Get-Date -Format 'u') (hours=$Hours, py=$PY) ===" | Out-File -Append -Encoding utf8 $log
 
 # 1. train (resume from the existing checkpoint)
-python -m trojan_forge --rtl-only --load runs/train-5h --run-dir runs/train-5h --hours $Hours --quiet *>> $log
+& $PY -m trojan_forge --rtl-only --load runs/train-5h --run-dir runs/train-5h --hours $Hours --quiet *>> $log
 "=== training exited $(Get-Date -Format 'u') ===" | Out-File -Append -Encoding utf8 $log
 
 # 2. finalize: RESULTS.md + trained_model/
-python scripts\finalize_training.py runs\train-5h *>> $log
+& $PY scripts\finalize_training.py runs\train-5h *>> $log
 
 # 3. commit & push (credential manager supplies auth non-interactively)
 if (Test-Path RESULTS.md) {
