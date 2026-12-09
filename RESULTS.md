@@ -1,44 +1,45 @@
 # TrojanForge — overnight training results
 
-_Generated 2026-12-06 23:14 Pacific Standard Time; run `train-5h` (rtl-only mode), 70,420 Trojans logged across 70200 steps._
+_Generated 2026-12-09 00:49 Pacific Standard Time; run `improved` (rtl-only mode), 16,156 Trojans logged across 86352 steps._
 
 ## Final metrics
 
-- **Steps trained:** 70200
-- **Detector (Hunt):** acc 0.9095, precision 0.9053, recall 0.9147 (trained on 3,948,360 examples)
-- **Fixer:** {'repairs': 68253, 'neutralise_rate': 0.6911}
-- **Best design reward:** 0.6956
+- **Steps trained:** 86352
+- **Detector (Hunt):** acc 0.9176, precision 0.9164, recall 0.919 (trained on 7,396,872 examples)
+- **Fixer:** {'repairs': 83993, 'neutralise_rate': 0.692}
+- **Best design reward:** 0.9357
 - **Coverage (accepted Trojans):** 23 hardware targets, 8 trigger types, 10 payload types
 
 ## Learning curves (first → last decile of the run)
 
 | window @step | reward | evasion | impact | stealth | detect-rate | accept-rate | fix-rate |
 |---|---|---|---|---|---|---|---|
-| 0 | 0.263 | 0.153 | 0.633 | 0.715 | 0.904 | 0.026 | 0.637 |
-| 7040 | 0.291 | 0.152 | 0.694 | 0.727 | 0.904 | 0.03 | 0.667 |
-| 14084 | 0.289 | 0.15 | 0.693 | 0.725 | 0.902 | 0.034 | 0.676 |
-| 21028 | 0.291 | 0.154 | 0.693 | 0.727 | 0.909 | 0.032 | 0.671 |
-| 28072 | 0.29 | 0.145 | 0.697 | 0.728 | 0.913 | 0.031 | 0.678 |
-| 35108 | 0.289 | 0.14 | 0.696 | 0.726 | 0.905 | 0.033 | 0.682 |
-| 42076 | 0.29 | 0.147 | 0.697 | 0.727 | 0.911 | 0.027 | 0.678 |
-| 49116 | 0.287 | 0.14 | 0.691 | 0.727 | 0.91 | 0.032 | 0.677 |
-| 56160 | 0.289 | 0.143 | 0.695 | 0.727 | 0.904 | 0.033 | 0.673 |
-| 63200 | 0.289 | 0.142 | 0.696 | 0.727 | 0.915 | 0.029 | 0.678 |
+| 70200 | 0.533 | 0.145 | 0.685 | 0.731 | 0.867 | 0.045 | 0.735 |
+| 71808 | 0.526 | 0.151 | 0.685 | 0.73 | 0.866 | 0.053 | 0.747 |
+| 73424 | 0.517 | 0.156 | 0.69 | 0.73 | 0.867 | 0.054 | 0.792 |
+| 75040 | 0.507 | 0.143 | 0.689 | 0.73 | 0.89 | 0.035 | 0.794 |
+| 76656 | 0.504 | 0.134 | 0.68 | 0.731 | 0.907 | 0.03 | 0.806 |
+| 78268 | 0.5 | 0.124 | 0.689 | 0.729 | 0.909 | 0.037 | 0.772 |
+| 79884 | 0.5 | 0.134 | 0.685 | 0.729 | 0.905 | 0.033 | 0.818 |
+| 81500 | 0.498 | 0.136 | 0.688 | 0.728 | 0.897 | 0.035 | 0.833 |
+| 83116 | 0.493 | 0.131 | 0.683 | 0.73 | 0.908 | 0.027 | 0.854 |
+| 84728 | 0.495 | 0.132 | 0.68 | 0.728 | 0.911 | 0.029 | 0.834 |
+| 86344 | 0.466 | 0.143 | 0.688 | 0.715 | 1.0 | 0.0 | 0.667 |
 
-**Trend:** reward 0.263→0.289, impact 0.633→0.696, accept-rate 0.026→0.029, fix-rate 0.637→0.678, detector catch-rate 0.904→0.915 (an arms race: the detector's rate dips when the generator finds new evasion, then recovers).
+**Trend:** reward 0.533→0.466, impact 0.685→0.688, accept-rate 0.045→0.0, fix-rate 0.735→0.667, detector catch-rate 0.867→1.0 (an arms race: the detector's rate dips when the generator finds new evasion, then recovers).
 
 ## Top accepted designs (by reward)
 
 | target | trigger | payload | stealth | reward | evasion | impact |
 |---|---|---|---|---|---|---|
-| prng_trng | two_block_knock | key_exfiltration | resource_sharing | 0.6956 | 0.975 | 0.911 |
-| feistel_crypto_core | counter_plus_data | key_exfiltration | resource_sharing | 0.6918 | 0.9377 | 0.9232 |
-| feistel_crypto_core | two_block_knock | key_exfiltration | resource_sharing | 0.6869 | 0.9438 | 0.9108 |
-| ascon_aead128 | two_block_knock | key_exfiltration | resource_sharing | 0.6868 | 0.938 | 0.9214 |
-| prng_trng | two_block_knock | key_exfiltration | resource_sharing | 0.6826 | 0.9613 | 0.9043 |
-| feistel_crypto_core | two_block_knock | auth_tag_bypass | resource_sharing | 0.6816 | 0.9892 | 0.8784 |
-| ascon_aead128 | two_block_knock | key_exfiltration | resource_sharing | 0.6815 | 0.9795 | 0.8959 |
-| feistel_crypto_core | two_block_knock | auth_tag_bypass | resource_sharing | 0.6809 | 0.9875 | 0.8959 |
+| aes128_core | two_block_knock | key_exfiltration | resource_sharing | 0.9357 | 0.9734 | 0.9194 |
+| feistel_crypto_core | magic_nonce | key_exfiltration | resource_sharing | 0.9352 | 0.9711 | 0.9221 |
+| prng_trng | counter_plus_data | key_exfiltration | resource_sharing | 0.9323 | 0.9665 | 0.9057 |
+| rsa_core | two_block_knock | auth_tag_bypass | resource_sharing | 0.9293 | 0.9846 | 0.8794 |
+| prng_trng | two_block_knock | key_exfiltration | rare_node_insertion | 0.9288 | 0.9461 | 0.9113 |
+| rsa_core | two_block_knock | key_exfiltration | resource_sharing | 0.9283 | 0.9588 | 0.9022 |
+| prng_trng | protocol_sequence | key_exfiltration | resource_sharing | 0.9267 | 0.9252 | 0.9012 |
+| aes128_core | two_block_knock | key_exfiltration | dont_care_encoding | 0.9264 | 0.936 | 0.909 |
 
 ## Trained model
 
